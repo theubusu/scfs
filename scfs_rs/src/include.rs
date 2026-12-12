@@ -61,7 +61,7 @@ impl ScfsSuperBlock {
 pub struct CommonInode {
     pub type_uid_gid_perm: u32,
     pub inode_size: u32,
-    pub unk1: u32,
+    pub next_ino_offset: i32,
     pub version: u16,
     pub name_len: u8,
     pub unk2: u8,

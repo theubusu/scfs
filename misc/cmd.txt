@@ -1,0 +1,7 @@
+to make a release image:
+
+LD_LIBRARY_PATH=. qemu-mips mkscfs -eb -s=1 --img-mtime='2008-01-01 00:00:00' --enc=emma3r --comp=zlib -cdbs=65536 --nodenc --nomenc -v /tmp/demo ../images/testr.scfs
+
+to encimage
+
+qemu-mips -E LD_LIBRARY_PATH=. -E LD_PRELOAD=./fake_emma.so -E EMMA_SHIM_LOG=1 -E EMMA_SHIM_MODE=xor -E EMMA_SHIM_KEY=aa ./mkscfs -eb -s=1 --img-mtime='2008-01-01 00:00:00' --enc=emma3r --comp=zlib -cdbs=65536 -v /tmp/demo ../images/testeaa.scfs

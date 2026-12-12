@@ -50,7 +50,7 @@ Every inode is preceeded by the Common inode header of 16 bytes, with the follow
 |------|---------------|-----------------------------------------------------------------------------------------------|
 | u32  | type_uid_guid | type = this >> 0x18, uid_idx = (this & 0x00F00000) >> 20, gid_idx = (this & 0x000F0000) >> 16 |
 | u32  | inode_size    | size of the inode, used as the offset of the name                                             |
-| u32  | unk1          | not known yet                                                                                 |
+| u32  | next_ino_off  | offset of the next (sibling) inode in the image                                               |
 | u16  | version       | version of SCFS, major\|minor                                                                 |
 | u8   | name_len      | lenght of the name                                                                            |
 | u8   | unk2          | not known yet                                                                                 |

@@ -1,3 +1,5 @@
 /bin
 /images
 /scfs_rs/target
+*.so
+*.a

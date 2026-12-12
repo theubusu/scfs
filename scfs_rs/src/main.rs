@@ -32,7 +32,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     //open fs
     let scfs = Scfs::open(&mut file, endianness)?;
 
+
     println!("SCFS open OK!");
+
+    /* 
     println!("superblock info -\nLabel: {}\nCreation time: {}\nCompression plugin ID: {:x}\nEncryption plugin ID: {:x}\nData blocksize: {}\nMeta blocksize: {}\nComp blocksize: {}\nTotal superblock size: {}", 
         scfs.superblock.label_string(), 
         DateTime::from_timestamp(scfs.superblock.timestamp as i64, 0).unwrap(),
@@ -50,6 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         scfs.superblock.is_data_compressed(),
         scfs.superblock.is_meta_encrypted(),
     );
+    */
 
     Ok(())
 }

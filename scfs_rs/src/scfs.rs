@@ -1,4 +1,4 @@
-use binrw::{BinReaderExt, Endian};
+use binrw::{BinReaderExt, Endian, helpers::until_exclusive};
 use crate::util::{read_exact, round_align, string_from_bytes};
 use std::io::{Read, Seek, SeekFrom};
 
@@ -38,12 +38,19 @@ impl Scfs {
             return Err("metadata is encrypted".into());
         }
 
+        
+
         //read the root inode
         let root_ino: CommonInode = reader.read_type(endian)?;
 
         if root_ino.inode_type() != InodeType::Directory {
             return Err("root inode is not a directory".into());
         }
+
+        let dir_ino: DirectoryInode = reader.read_type(endian)?;
+        println!("[root] {:?}", dir_ino);
+
+        Self::run_dir(reader, endian, &dir_ino, "/")?;
 
         Ok(Scfs {
             superblock,
@@ -52,59 +59,93 @@ impl Scfs {
         })
     }
 
-    fn read_inode<T: Read + Seek>(reader: &mut T, endian: Endian, offset: u32, size: u32) -> Result<MInode, Box<dyn std::error::Error>> {
+    fn run_dir<T: Read + Seek>(reader: &mut T, endian: Endian, ino:&DirectoryInode, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let ini_pos = reader.stream_position()?;
-        let mut read = 0;
+        reader.seek(SeekFrom::Start(ino.offset.into()))?;
 
-        reader.seek(SeekFrom::Start(offset.into()));
+        loop {
 
-        //read common inode header
-        let common: CommonInode = reader.read_type(endian)?;
-        read += 16;
+            //read common inode header
+            let common: CommonInode = reader.read_type(endian)?;
+            println!("\n[cmn] ({:?}) {:?} ", common.inode_type(), common);
 
-        let inode: Inode = match common.inode_type() {
-            InodeType::RegularFile => {
-                let i_inode: RegularFileInode = reader.read_type(endian)?;
-                read += 20;
-                Inode::RegularFile(i_inode)
-            },
-            InodeType::Directory => {
-                let i_inode: DirectoryInode = reader.read_type(endian)?;
-                read += 16;
-                Inode::Directory(i_inode)
-            },
-            InodeType::Symlink => {
-                let i_inode: SymlinkInode = reader.read_type(endian)?;
-                read += 4;
-                Inode::Symlink(i_inode)
-            },
-            InodeType::CharDevice => {
-                let i_inode: DeviceInode = reader.read_type(endian)?;
-                read += 4;
-                Inode::CharDevice(i_inode)
-            },
-            InodeType::BlockDevice => {
-                let i_inode: DeviceInode = reader.read_type(endian)?;
-                read += 4;
-                Inode::BlockDevice(i_inode)
-            },
-            InodeType::FIFO => {
-                let i_inode: SpecialInode = reader.read_type(endian)?;
-                Inode::Fifo(i_inode)
-            },
-            InodeType::Socket => {
-                let i_inode: SpecialInode = reader.read_type(endian)?;
-                Inode::Fifo(i_inode)
-            },
+            let inode: Inode = match common.inode_type() {
+                InodeType::RegularFile => {
+                    let i_inode: RegularFileInode = reader.read_type(endian)?;
+                    println!("[reg] {:?}", i_inode);
+                    Inode::RegularFile(i_inode)
+                },
+                InodeType::Directory => {
+                    let i_inode: DirectoryInode = reader.read_type(endian)?;
+                    println!("[dir] {:?}", i_inode);
+                    Inode::Directory(i_inode)
+                },
+                InodeType::Symlink => {
+                    let i_inode: SymlinkInode = reader.read_type(endian)?;
+                    println!("[sym] {:?}", i_inode);
+                    Inode::Symlink(i_inode)
+                },
+                InodeType::CharDevice => {
+                    let i_inode: DeviceInode = reader.read_type(endian)?;
+                    println!("[chr] {:?}", i_inode);
+                    Inode::CharDevice(i_inode)
+                },
+                InodeType::BlockDevice => {
+                    let i_inode: DeviceInode = reader.read_type(endian)?;
+                    println!("[blk] {:?}", i_inode);
+                    Inode::BlockDevice(i_inode)
+                },
+                InodeType::FIFO => {
+                    let i_inode: SpecialInode = reader.read_type(endian)?;
+                    println!("[fif] {:?}", i_inode);
+                    Inode::Fifo(i_inode)
+                },
+                InodeType::Socket => {
+                    let i_inode: SpecialInode = reader.read_type(endian)?;
+                    println!("[soc] {:?}", i_inode);
+                    Inode::Fifo(i_inode)
+                },
+            };
+
+            //read name
+            let pad_name_size = round_align(common.name_len as u64 +1 , 4);
+            let name_bytes = read_exact(reader, pad_name_size as usize)?;
+
+            let name = string_from_bytes(&name_bytes);
+            let ino_path = if path == "/" {
+                format!("/{}", name)
+            } else {
+                format!("{}/{}", path, name)
+            };
+            println!("{} [{:?}]", ino_path, common.inode_type());
+        
+            //symdest
+            if let Inode::Symlink(sym) = &inode {
+                let algin= round_align(sym.dest_len as u64 , 4)as usize;
+                let sym_dest = string_from_bytes(&read_exact(reader, algin)?[..sym.dest_len as usize]);
+                println!(" -> {}" ,sym_dest);
+            }
+
+            //recurse
+            if let Inode::Directory(dir) = &inode { 
+                if dir.size != 0 {  //dont run on empty directory
+                    Self::run_dir(reader, endian, &dir, &ino_path)?;
+                }
+            }
+
+            if common.next_ino_offset != -1 {   
+                reader.seek(SeekFrom::Start(common.next_ino_offset as u64))?;
+            } else { // -1 = end
+                break
+            }
+
         };
 
-        //read name
-        let pad_name_size = round_align(common.name_len as u64 +1 , 4);
-        let name_bytes = read_exact(reader, pad_name_size as usize)?;
-        read += pad_name_size;
+        //return back
+        reader.seek(SeekFrom::Start(ini_pos))?;
+        Ok(())
 
-        let name = string_from_bytes(&name_bytes);
-
+        /* 
         Ok( MInode {
             common,
             inode,
@@ -112,6 +153,7 @@ impl Scfs {
             total_size: read as usize,
             children: vec![]
         })
+        */
 
     }
 
