@@ -82,13 +82,33 @@ impl CommonInode {
 }
 
 //PARSED INODE COMMON STRUCT
+pub struct Walk<'a> { stack: Vec<(String, &'a MInode)> }
 pub struct MInode {
     pub common: CommonInode,
     pub inode: Inode,
     pub name: String,
-    pub total_size: usize,
 
-    pub children: Vec<MInode>,  //???
+    pub children: Vec<MInode>,
+}
+impl MInode {
+    pub fn walk(&self) -> Walk<'_> {
+        Walk { stack: vec![("/".to_string(), self)] }
+    }
+}
+impl<'a> Iterator for Walk<'a> {
+    type Item = (String, &'a MInode);
+    fn next(&mut self) -> Option<(String, &'a MInode)> {
+        let (path, node) = self.stack.pop()?;
+        for ch in node.children.iter().rev() {
+            let p = if path == "/" { 
+                format!("/{}", ch.name) 
+            } else { 
+                format!("{}/{}", path, ch.name) 
+            };
+            self.stack.push((p, ch));
+        }
+        Some((path, node))
+    }
 }
 
 pub enum Inode {
@@ -122,6 +142,9 @@ pub struct DirectoryInode {
 #[derive(BinRead, Debug)]
 pub struct SymlinkInode {
     pub dest_len: u32,
+
+    #[br(ignore)]       //read that manually
+    pub dest: String,
 }
 
 #[derive(BinRead, Debug)]   //for chardevice, blockdevice
